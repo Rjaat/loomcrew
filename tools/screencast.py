@@ -174,8 +174,22 @@ async def main():
 
         pump_task = asyncio.create_task(pump())
 
-        # wait for the page to load
-        await asyncio.sleep(3)
+        # wait until the UI is actually interactive (readiness poll, not sleep)
+        ready = False
+        for _ in range(30):
+            r = await cdp.call(
+                "Runtime.evaluate",
+                {"expression": "!!document.querySelector('#goal') && !!document.querySelector('#go')",
+                 "returnByValue": True},
+                timeout=10,
+            )
+            if r.get("result", {}).get("value") is True:
+                ready = True
+                break
+            await asyncio.sleep(1)
+        print(f"[{time.time()-t0:6.1f}s] UI ready: {ready}", flush=True)
+        if not ready:
+            raise RuntimeError("UI never became ready — page did not render")
 
         # interact: fill the form and click Run
         await asyncio.sleep(args.start_delay)

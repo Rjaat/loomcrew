@@ -85,7 +85,7 @@ def web():
     from pathlib import Path
 
     from fastapi import FastAPI, Request
-    from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
     from loomcrew.guardrails import (
         MAX_BODY_BYTES,
@@ -115,13 +115,27 @@ def web():
     runs: dict = STATE["runs"]
 
     # -- persistence --------------------------------------------------------
+    _last_commit = [0.0]
+
     def persist(run: Run) -> None:
-        """Atomic full-state snapshot after every trace event."""
+        """Atomic full-state snapshot after every trace event.
+
+        Commits the volume at most every 10 s so mid-run snapshots survive
+        container death (Modal volumes are container-local until committed).
+        """
         path = f"{RUNS_DIR}/{run.id}.json"
         tmp = f"{path}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             _json.dump(run.to_dict(), f, ensure_ascii=False)
         os.replace(tmp, path)
+        import time as _time
+
+        if _time.time() - _last_commit[0] > 10:
+            _last_commit[0] = _time.time()
+            try:
+                volume.commit()
+            except Exception:
+                pass
 
     def load_run(run_id: str):
         r = runs.get(run_id)
@@ -133,13 +147,26 @@ def web():
         try:
             with open(path, encoding="utf-8") as f:
                 d = _json.load(f)
+            from loomcrew.agents import Task
+
             r = Run(
                 id=d["id"], goal=d["goal"], urls=[], schema_pref="auto",
                 status=d["status"], trace=d.get("trace", []),
-                created=d.get("created", 0.0), finished=d.get("elapsed_s"),
-                error=d.get("error", ""),
+                created=d.get("created", 0.0), error=d.get("error", ""),
             )
+            # rebuild a terminal timestamp so elapsed stays correct after reload
+            if d.get("elapsed_s") and d["status"] in ("done", "failed", "timeout"):
+                r.finished = d["created"] + d["elapsed_s"]
             r.stats = d.get("stats", {})
+            # restore task summaries so reloaded runs stay inspectable
+            for t in d.get("tasks", []):
+                r.tasks.append(Task(
+                    url=t.get("url", ""), schema=t.get("schema", ""),
+                    reason=t.get("reason", ""), status=t.get("status", ""),
+                    valid=bool(t.get("valid")), fabrication=t.get("fabrication") or 0.0,
+                    repairs=int(t.get("repairs") or 0), error=t.get("error", ""),
+                    data=t.get("data"),
+                ))
             runs[run_id] = r
             return r
         except Exception:
@@ -238,7 +265,7 @@ def web():
                 pass
 
     # -- routes -----------------------------------------------------------------
-    @api.get("/", response_class=PlainTextResponse)
+    @api.get("/", response_class=HTMLResponse)
     def index():
         return Path(UI_FILE).read_text()
 
@@ -251,7 +278,7 @@ def web():
         except Exception:
             pass
         return {
-            "build": "v5",
+            "build": "v8",
             "ready": STATE["extractor"] is not None,
             "gpu": "L4",
             "runs_today": used,
