@@ -1,0 +1,12 @@
+[project]
+name = "loomcrew"
+version = "1.0.0"
+description = "Loom Crew — autonomous multi-agent web data collection with verified output"
+requires-python = ">=3.11"
+dependencies = []  # runtime package is stdlib-only by design
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
