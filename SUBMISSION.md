@@ -111,6 +111,8 @@ ingredient lists and cooking steps"*) and optionally some URLs. The crew:
 - **Live demo (no sign-in):** https://rajgadhwal99--loomcrew-web.us-east.modal.run
 - **Source (public):** https://github.com/Rjaat/loomcrew
 - **Architecture:** docs/ARCHITECTURE.md · **Runbook:** docs/RUNBOOK.md
+- **Measured evidence:** docs/EVIDENCE.md (live run `4969a6470803`:
+  5/6 tasks ok, 5/5 schema-valid, mean fabrication 0.0, 1 repair cycle)
 - **Walkthrough video:** *(link — see docs/VIDEO-SCRIPT.md)*
 
 ## Setup / run instructions

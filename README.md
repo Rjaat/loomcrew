@@ -85,6 +85,20 @@ labelled — never silently dropped or silently trusted.
 - **Tools:** Firecrawl (page text), Tavily (discovery)
 - **Core package:** stdlib-only by design — validator, grounding, orchestrator run under plain pytest with fakes; **31 tests, no GPU/network needed**
 
+## Evidence (measured on the live deployment, 2026-12-30)
+
+Autonomous run `4969a6470803` — goal *"collect chana masala recipes"*,
+**no URLs given**: the crew discovered 6 pages via Tavily, planned the
+`recipe` schema per page, and finished `done` in 671.8 s:
+**5/6 tasks ok · 5/5 schema-valid · mean fabrication 0.0 · 1 live
+verify→repair cycle · 1 duplicate dropped · 4 LLM calls (3,399 tokens) ·
+not degraded**. The one failure (a JS-heavy page) is reported honestly as
+`failed` after 2 repair rounds — never silently dropped. Full numbers,
+dataset sample, and reproduce commands: [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
+Unit tests: `python -m pytest -q` → **31 passed** (full state machine under
+fakes; no GPU/network/keys).
+
 ## Repository map
 
 ```text

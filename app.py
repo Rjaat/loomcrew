@@ -251,7 +251,7 @@ def web():
         except Exception:
             pass
         return {
-            "build": "v4",
+            "build": "v5",
             "ready": STATE["extractor"] is not None,
             "gpu": "L4",
             "runs_today": used,
@@ -323,7 +323,29 @@ def web():
                 "elapsed_s": round((r.finished or time.time()) - r.created, 1),
                 "tasks": len(r.tasks),
             })
-        return {"runs": out}
+        # also surface runs persisted on the volume (e.g. after a container restart)
+        try:
+            known = {r["id"] for r in out}
+            vol = []
+            for name in sorted(os.listdir(RUNS_DIR), reverse=True):
+                if not name.endswith(".json") or len(vol) >= 20:
+                    continue
+                rid = name[: -len(".json")]
+                if rid in known:
+                    continue
+                r = load_run(rid)
+                if r is None:
+                    continue
+                vol.append({
+                    "id": r.id, "goal": r.goal[:120], "status": r.status,
+                    "elapsed_s": round(r.finished - r.created, 1) if r.finished else None,
+                    "tasks": len(r.tasks),
+                })
+                known.add(rid)
+            out.extend(vol)
+        except Exception:
+            pass
+        return {"runs": out[:20]}
 
     @api.get("/runs/{run_id}")
     def get_run(run_id: str):
