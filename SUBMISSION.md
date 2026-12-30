@@ -113,7 +113,10 @@ ingredient lists and cooking steps"*) and optionally some URLs. The crew:
 - **Architecture:** docs/ARCHITECTURE.md · **Runbook:** docs/RUNBOOK.md
 - **Measured evidence:** docs/EVIDENCE.md (live run `4969a6470803`:
   5/6 tasks ok, 5/5 schema-valid, mean fabrication 0.0, 1 repair cycle)
-- **Walkthrough video:** *(link — see docs/VIDEO-SCRIPT.md)*
+- **Walkthrough video (2:40):** `loomcrew-walkthrough.mp4` next to this
+  repo (`~/Documents/Projects/loomcrew-walkthrough.mp4`) — upload to
+  Devpost/YouTube and paste the link here. Beats: live UI → 3× run with
+  the verify→repair cycle on screen → dataset results → test suite.
 
 ## Setup / run instructions
 

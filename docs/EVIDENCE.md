@@ -36,6 +36,22 @@ Dataset sample (row 1 of 4):
  "valid": true, "fabrication": 0.0, "repairs": 0}
 ```
 
+## Run `ad4b91514152` — forced recipe schema, repair cycle on camera
+
+Goal: same 3 URLs, `schema=recipe` — the run recorded for the walkthrough
+video. `done` in **188.5 s**: 3/3 ok, 3/3 schema-valid, mean fabrication
+0.0, **1 repair cycle** (culinaryhill: verifier rejected 1 unsupported
+field → critic: *"set time_minutes to null"* → re-extraction → passed),
+1 LLM call (691 tokens), not degraded. A second run `c384830abcfe`
+(`schema=auto`, planner picked per-page schemas) finished in 148.9 s with
+3/3 valid and 0 repairs.
+
+Reproduce:
+
+```bash
+curl -s https://rajgadhwal99--loomcrew-web.us-east.modal.run/runs/ad4b91514152
+```
+
 ## Unit tests
 
 `python -m pytest -q` → **31 passed** (orchestrator state machine under

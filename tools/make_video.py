@@ -42,14 +42,16 @@ def run_id_and_done_t():
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--video-dir", default=VIDEO_DIR)
     ap.add_argument("--speed", type=float, default=3.0)
     ap.add_argument("--intro-end", type=float, default=13.0, help="recording time the Run click lands")
     ap.add_argument("--click-offset", type=float, default=2.0, help="recording-seconds between click and run start")
     ap.add_argument("--pytest-hold", type=float, default=24.0)
     ap.add_argument("--beat3-frac", type=float, default=0.52, help="where in the middle segment the repair happens")
     args = ap.parse_args()
+    video_dir = args.video_dir
 
-    tsv = f"{VIDEO_DIR}/frames.tsv"
+    tsv = f"{video_dir}/frames.tsv"
     frames = []
     with open(tsv) as f:
         for line in f:
@@ -69,21 +71,21 @@ def main():
     print(f"run completion at recording t≈{t_done_rec:.1f}s")
 
     # --- concat list: per-frame display durations, middle segment sped up ---
-    concat = f"{VIDEO_DIR}/concat.txt"
+    outro_cut = min(t_end, t_done_rec + 60)  # stop 60 s after the run completes
+    concat = f"{video_dir}/concat.txt"
     with open(concat, "w") as f:
         for i, (t, p) in enumerate(frames):
+            if t >= outro_cut:
+                break
             nxt = frames[i + 1][0] if i + 1 < len(frames) else t + 2.0
-            dur = max(0.04, nxt - t)
+            dur = max(0.04, min(nxt, outro_cut) - t)
             if args.intro_end < t < t_done_rec:
                 dur /= args.speed  # speed up the waiting/middle
             f.write(f"file '{p}'\nduration {dur:.3f}\n")
-        # closing pytest still
-        f.write(f"file '{VIDEO_DIR}/pytest_beat.png'\nduration {args.pytest_hold:.3f}\n")
-        f.write(f"file '{VIDEO_DIR}/pytest_beat.png'\n")  # concat-demuxer last-frame repeat
 
     intro_dur = args.intro_end
     mid_dur = (t_done_rec - args.intro_end) / args.speed
-    out_dur_dur = max(0.0, min(t_end, t_done_rec + 60) - t_done_rec)  # outro real-time
+    out_dur_dur = max(0.0, outro_cut - t_done_rec)  # outro real-time
     pytest_start = intro_dur + mid_dur + out_dur_dur
     total = pytest_start + args.pytest_hold
     mid_label_start, mid_label_end = intro_dur, intro_dur + mid_dur
@@ -91,18 +93,42 @@ def main():
           f"outro {out_dur_dur:.1f}s | pytest {args.pytest_hold:.1f}s | total {total:.1f}s")
 
     # --- video: concat -> scale/speed-label -> silent mp4 ---
-    vid = f"{VIDEO_DIR}/video_silent.mp4"
+    vid = f"{video_dir}/video_silent.mp4"
+    label_file = f"{video_dir}/speed_label.txt"
+    with open(label_file, "w") as f:
+        f.write(f"demo record sped up {args.speed:g}× (real run)")
     vf = (
         "scale=1600:912:force_original_aspect_ratio=decrease,pad=1600:912:(ow-iw)/2:(oh-ih)/2:color=0x0b0e14,"
-        "drawtext=file='" + FONT + "':text='demo sped up " + f"{args.speed:g}" + "×':"
+        f"drawtext=textfile='{label_file}':"
         "fontsize=22:fontcolor=white@0.85:box=1:boxcolor=black@0.55:boxborderw=8:"
         f"x=w-tw-24:y=16:enable='between(t,{mid_label_start:.2f},{mid_label_end:.2f})',"
         "format=yuv420p"
     )
+    vid_frames = f"{video_dir}/video_frames.mp4"
     subprocess.run(
         ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat,
          "-vf", vf, "-r", "12", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-         vid],
+         vid_frames],
+        check=True, capture_output=True,
+    )
+
+    # closing pytest still, rendered separately with identical encode params,
+    # then joined by stream-copy concat (image-in-concat durations are unreliable)
+    vid_still = f"{video_dir}/video_still.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-loop", "1", "-t", f"{args.pytest_hold:.3f}",
+         "-i", f"{video_dir}/pytest_beat.png",
+         "-vf", vf, "-r", "12", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+         vid_still],
+        check=True, capture_output=True,
+    )
+    join_list = f"{video_dir}/join.txt"
+    with open(join_list, "w") as f:
+        f.write(f"file '{vid_frames}'\nfile '{vid_still}'\n")
+    vid = f"{video_dir}/video_silent.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", join_list,
+         "-c", "copy", vid],
         check=True, capture_output=True,
     )
 
@@ -116,14 +142,14 @@ def main():
     ]
     inputs = ["-i", vid]
     for name, _ in beats:
-        inputs += ["-i", f"{VIDEO_DIR}/audio/{name}.mp3"]
+        inputs += ["-i", f"{video_dir}/audio/{name}.mp3"]
     filt = []
     for i, (_, ms) in enumerate(beats):
         delay_ms = int(ms * 1000)
         filt.append(f"[{i + 1}:a]adelay={delay_ms}|{delay_ms}[a{i}]")
     mix = "".join(f"[a{i}]" for i in range(len(beats)))
     filt.append(f"{mix}amix=inputs={len(beats)}:normalize=0:duration=longest[aout]")
-    aud = f"{VIDEO_DIR}/audio_final.m4a"
+    aud = f"{video_dir}/audio_final.m4a"
     subprocess.run(
         ["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filt),
          "-map", "[aout]", "-c:a", "aac", "-b:a", "160k", aud],
@@ -131,7 +157,7 @@ def main():
     )
 
     # --- mux ---
-    out = f"{VIDEO_DIR}/loomcrew-walkthrough.mp4"
+    out = f"{video_dir}/loomcrew-walkthrough.mp4"
     subprocess.run(
         ["ffmpeg", "-y", "-i", vid, "-i", aud, "-c:v", "copy", "-c:a", "copy",
          "-movflags", "+faststart", out],
